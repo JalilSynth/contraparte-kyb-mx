@@ -1,0 +1,52 @@
+name: refresh-lists
+
+# Downloads the official lists every day, re-runs the benchmark on them, rebuilds the
+# browser index and publishes the site to GitHub Pages.
+on:
+  schedule:
+    - cron: "17 13 * * *"  # 07:17 Ciudad de México
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: Download official lists
+        run: python -m contraparte --data data/raw fetch
+      - name: Benchmark on today's lists
+        run: python scripts/run_benchmark.py --data data/raw --out site/data/benchmark.json
+      - name: Build browser index
+        run: python scripts/build_web_index.py --data data/raw --out site/data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Site tests against today's index
+        run: node --test "site/tests/*.test.mjs"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

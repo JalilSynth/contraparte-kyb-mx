@@ -1,0 +1,58 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[agent,mcp,dev]"
+      - name: Unit tests
+        run: pytest -q
+      - name: Agent evals (scripted model, gate)
+        run: python evals/run_evals.py --llm fake --out results/evals_fake.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Browser matcher and site tests
+        run: node --test "site/tests/*.test.mjs"
+
+  llm-evals:
+    # Same evals with a real small model served by Ollama on the runner: no API key, no cost.
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CONTRAPARTE_LLM_BASE_URL: http://localhost:11434/v1
+      CONTRAPARTE_LLM_MODEL: qwen3:1.7b
+      CONTRAPARTE_LLM_NO_THINK: "1"
+      CONTRAPARTE_LLM_TIMEOUT: "300"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[agent]"
+      - name: Start Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          (ollama serve > /tmp/ollama.log 2>&1 &)
+          for i in $(seq 1 30); do curl -sf http://localhost:11434/api/tags && break; sleep 2; done
+          ollama pull "$CONTRAPARTE_LLM_MODEL"
+      - name: Agent evals (real model)
+        run: python evals/run_evals.py --llm openai --model "$CONTRAPARTE_LLM_MODEL" --out results/evals_qwen3_1.7b.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: llm-evals
+          path: results/

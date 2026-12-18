@@ -18,7 +18,7 @@ class FakeLLM:
     def json(self, system: str, user: str, *, name: str = "") -> dict:
         self.calls.append(name)
         if name == "extract":
-            m = re.search(r"(?:proveedor|cliente|empresa|persona|revisa(?:r)?|a)\s*:?\s*([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ&.,' -]+?)(?:,| con | RFC|$)", user)
+            m = re.search(r"(?:proveedor|cliente|empresa|persona|revisa(?:r)?|a)\s*:?\s*([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ&.,' -]+?)(?:,| con | RFC|\.\s|$)", user)
             name_ = m.group(1).strip() if m else user.strip()
             rfc = "AAAA000000AAA" if self.careless else ""
             kind = "moral" if re.search(r"\bS\.?A\.?|\bS\.? ?de|SAPI|SC\b", name_, re.I) else ""

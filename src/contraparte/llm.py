@@ -72,6 +72,8 @@ class OpenAICompatible:
         self.temperature = temperature
 
     def _call(self, system: str, user: str, name: str, json_mode: bool) -> str:
+        if os.getenv("CONTRAPARTE_LLM_NO_THINK"):
+            user = user + "\n/no_think"  # Qwen3 soft switch: skip the reasoning trace
         kwargs = dict(model=self.model, temperature=self.temperature,
                       messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
         if json_mode:
