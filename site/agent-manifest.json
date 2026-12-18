@@ -1,0 +1,82 @@
+{
+  "brand": "Contraparte",
+  "networks": [
+    {
+      "name": "contraparte",
+      "front_man": "contraparte_assistant",
+      "hocon": "./contraparte.network.json",
+      "description": "Revisa proveedores y clientes contra las listas del SAT (art. 69 y 69-B), OFAC SDN y la ONU, y explica cada hallazgo con evidencia.",
+      "tags": [
+        "agentified-website",
+        "kyb",
+        "sanctions-screening",
+        "mexico"
+      ],
+      "sample_queries": [
+        "Revisa al proveedor Troamx S.A. de C.V.",
+        "¿Está en alguna lista José de Jesús Amescua Contreras? Nació en 1990.",
+        "Revisa el CFDI que acabo de cargar",
+        "¿Qué listas consultas y de qué fecha son?",
+        "¿Me das la opinión de cumplimiento 32-D de mi proveedor?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only. Other sites may call this network; it calls none."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "contraparte",
+    "front_man": "contraparte_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1f7a5a"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "contraparte",
+        "front_man": "contraparte_assistant",
+        "aliases": [
+          "contraparte",
+          "contraparte_assistant"
+        ],
+        "url": "contraparte"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_sources",
+      "screen_party",
+      "read_uploaded_cfdi",
+      "screen_uploaded_batch"
+    ]
+  }
+}

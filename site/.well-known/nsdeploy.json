@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "contraparte",
+      "front_man": "contraparte_assistant",
+      "aliases": [
+        "contraparte",
+        "contraparte_assistant"
+      ],
+      "url": "contraparte"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

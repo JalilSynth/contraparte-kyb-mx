@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contraparte · Revisa a tu proveedor en listas del SAT, OFAC y ONU</title>
+  <meta name="description" content="Revisa proveedores y clientes mexicanos contra las listas del SAT (art. 69 y 69-B), OFAC SDN y la ONU, en tu navegador, con un asistente de IA verificable.">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.mjs"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <p class="brand">Contraparte</p>
+      <nav><a href="#revisar">Revisar</a><a href="#cfdi">CFDI</a><a href="#lista">Lista</a><a href="#assistant">Asistente</a><a href="#metodo">Método</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1>¿Tu proveedor está en una lista negra?</h1>
+      <p class="lead">Revisa a una empresa o persona contra las listas públicas del SAT (EFOS del art. 69-B, no localizados, créditos firmes, sentencias), OFAC y el Consejo de Seguridad de la ONU. La búsqueda corre en tu navegador: lo que escribes no sale de tu equipo.</p>
+      <p id="dates" class="muted">Cargando fechas de las listas…</p>
+    </section>
+
+    <section id="revisar" class="card" aria-labelledby="revisar-h">
+      <h2 id="revisar-h">Revisar una contraparte</h2>
+      <form id="screen-form" class="grid" autocomplete="off">
+        <label>Nombre o razón social<input name="name" maxlength="200" placeholder="Ej. Tromax SA de CV"></label>
+        <label>RFC<input name="rfc" maxlength="13" placeholder="12 o 13 caracteres"></label>
+        <label>CURP<input name="curp" maxlength="18" placeholder="Opcional"></label>
+        <label>Tipo<select name="kind"><option value="">No sé</option><option value="moral">Empresa (persona moral)</option><option value="fisica">Persona física</option></select></label>
+        <button type="submit">Revisar</button>
+      </form>
+      <p class="examples">Prueba:
+        <button type="button" class="link" data-example='{"name":"Troamx S.A. de C.V."}'>un nombre con error de dedo</button>
+        <button type="button" class="link" data-example='{"name":"Tromax SA de CV","rfc":"TRO991231AB2"}'>mismo nombre, otro RFC</button>
+        <button type="button" class="link" data-example='{"name":"José de Jesús Amescua Contreras"}'>un nombre en OFAC escrito al revés</button>
+        <button type="button" class="link" data-example='{"rfc":"XAXX010101000"}'>un RFC genérico</button>
+      </p>
+      <p id="screen-status" role="status" class="muted"></p>
+      <div id="result" class="result" aria-live="polite"></div>
+    </section>
+
+    <div class="two">
+      <section id="cfdi" class="card" aria-labelledby="cfdi-h">
+        <h2 id="cfdi-h">Revisar un CFDI</h2>
+        <p>Arrastra el XML de una factura: se lee aquí mismo y se revisa al emisor.</p>
+        <label id="cfdi-drop" class="drop">Suelta el XML aquí o <span class="link">elige un archivo</span><input id="cfdi-file" type="file" accept=".xml,text/xml,application/xml"></label>
+        <p id="cfdi-status" role="status" class="muted"></p>
+      </section>
+      <section id="lista" class="card" aria-labelledby="lista-h">
+        <h2 id="lista-h">Revisar una lista de proveedores</h2>
+        <p>CSV con columnas <code>nombre</code> y <code>rfc</code> (y <code>curp</code> si la tienes). Hasta 200 filas.</p>
+        <label class="drop">Elige un CSV<input id="batch-file" type="file" accept=".csv,text/csv"></label>
+        <p id="batch-status" role="status" class="muted"></p>
+      </section>
+    </div>
+    <div id="batch-result" class="card-plain"></div>
+
+    <section id="assistant" class="assistant card" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Pregúntale a Contraparte</h2>
+      <p>Pídele que revise a alguien, que lea el CFDI o la lista que cargaste, o que te explique un hallazgo. Usa las mismas herramientas que esta página y nunca marca rojo sin un RFC o una CURP exactos.</p>
+      <p class="assistant-note">Tus mensajes y los resultados que el asistente lee van al proveedor de IA que elijas en la configuración. La búsqueda en las listas sigue ocurriendo en tu navegador.</p>
+      <p id="assistant-status" role="status">Conectando el asistente… Si este mensaje no cambia, el asistente no cargó; la página sigue funcionando.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+
+    <section id="metodo" class="card" aria-labelledby="metodo-h">
+      <h2 id="metodo-h">Método y precisión</h2>
+      <div id="bench" class="kpis"></div>
+      <p id="bench-n" class="muted"></p>
+      <p>Los nombres reales se escriben distinto que en la lista: sin acentos, sin «S.A. de C.V.», con el segundo apellido de menos, en orden de OFAC («APELLIDO, Nombre») o con un error de dedo. Contraparte compara palabras con pesos IDF (un apellido raro pesa más que «GRUPO»), fonética del español (Vázquez = Basquez) y distancia Jaro-Winkler, y lo mide cada día contra nombres alterados de las listas reales y contra nombres que no están en ninguna.</p>
+      <ul>
+        <li><strong>Rojo</strong> solo con RFC o CURP exactos en una lista grave. Un nombre parecido nunca basta.</li>
+        <li>Si das el RFC y el del listado es otro, el homónimo se descarta.</li>
+        <li>Un nombre común (más de 3 registros distintos) se marca como no identificante.</li>
+        <li>Los créditos fiscales firmes (art. 69) se buscan solo por RFC exacto, no por nombre: son en su mayoría personas físicas.</li>
+      </ul>
+      <div id="sources"></div>
+      <p class="muted">Contraparte no da asesoría legal ni fiscal. Confirma cualquier hallazgo en la fuente oficial antes de tomar una decisión. Datos públicos del SAT, OFAC (Departamento del Tesoro de EE. UU.) y el Consejo de Seguridad de la ONU.</p>
+    </section>
+  </main>
+
+  <footer class="wrap muted">
+    <p>Código abierto: <a href="https://github.com/JalilSynth/contraparte-kyb-mx">github.com/JalilSynth/contraparte-kyb-mx</a> · Sitio agéntico abierto (<a href="agent-manifest.json">agent-manifest.json</a>): otros sitios pueden llamar a su red de agentes.</p>
+  </footer>
+</body>
+</html>

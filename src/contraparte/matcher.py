@@ -133,8 +133,10 @@ class Index:
         if not counts:
             return []
         need = 1 if len(toks) <= 2 else 2
-        cands = [rid for rid, c in counts.most_common() if c >= need]
-        return cands[:limit] if len(cands) > limit else cands
+        # ties broken by record number, so the cut at `limit` is deterministic (and the
+        # browser port gets the same candidates)
+        cands = sorted((rid for rid, c in counts.items() if c >= need), key=lambda rid: (-counts[rid], rid))
+        return cands[:limit]
 
     def score(self, q_toks, q_phon, r: Record) -> tuple[float, float]:
         """IDF weighted soft Dice in [0, 1], and the IDF mass of matched query tokens.
