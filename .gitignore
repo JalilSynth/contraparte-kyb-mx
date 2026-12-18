@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+data/
+!data/.gitkeep
+*.pkl
+.env
+.pytest_cache/
+site/data/
+node_modules/
+langfuse/.data/
+*.sqlite
