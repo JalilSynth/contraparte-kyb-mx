@@ -21,7 +21,7 @@ nav a:hover { color: var(--text); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px; margin: 20px 0; }
 .card-plain { margin: 0 0 20px; }
 .card h2 { margin: 0 0 12px; font-size: 20px; }
-.grid { display: grid; grid-template-columns: 2fr 1.2fr 1.2fr 1.2fr auto; gap: 12px; align-items: end; }
+.grid { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1.2fr)) auto; gap: 12px; align-items: end; }
 @media (max-width: 860px) { .grid { grid-template-columns: 1fr 1fr; } .two { grid-template-columns: 1fr !important; } }
 label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 input, select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: inherit; }

@@ -1,10 +1,16 @@
 # Contraparte: counterparty screening for Mexico
 
+[![CI](https://github.com/JalilSynth/contraparte-kyb-mx/actions/workflows/ci.yml/badge.svg)](https://github.com/JalilSynth/contraparte-kyb-mx/actions/workflows/ci.yml)
+
+**[Try the live demo](https://jalilsynth.github.io/contraparte-kyb-mx/)** (in Spanish, runs in your browser).
+
 Contraparte checks a Mexican supplier or customer against the public lists that matter for a
 Mexican company: the SAT's art. 69-B list of invoice mills (EFOS), art. 69-B Bis, the art. 69
 lists (final tax debts, not located, tax-crime sentences), the OFAC SDN list and the UN Security
 Council consolidated list. It gives a traffic light (ROJO / AMARILLO / VERDE), the evidence behind
 it and the next step.
+
+![Contraparte web page screening a name found on the OFAC SDN list](docs/demo.png)
 
 It runs three ways from the same matching rules:
 
