@@ -59,3 +59,30 @@ def test_human_in_the_loop_pauses_and_resumes(screener):
     final = g.invoke(Command(resume={"approve": False, "note": "No operar"}), cfg)
     assert final["review"]["approve"] is False
     assert final["opinion"].startswith("Semáforo: ROJO")
+
+
+def test_same_date_in_another_format_is_not_a_contradiction():
+    # found by the validation (validador-genai-mrm CP-01): string comparison let these through
+    from contraparte.agent import _discard_is_grounded
+    rec = {"remarks": "DOB 16 Oct 1962; POB Sinaloa, Mexico", "country": "Mexico"}
+    same = {"decision": "descartar", "campo": "birth_date", "valor_consulta": "1962-10-16", "valor_registro": "16 Oct 1962"}
+    assert not _discard_is_grounded(same, {"birth_date": "1962-10-16"}, rec)
+    assert not _discard_is_grounded(dict(same, valor_consulta="16 de octubre de 1962"),
+                                    {"birth_date": "16 de octubre de 1962"}, rec)
+    other = dict(same, valor_consulta="1979-10-16")
+    assert _discard_is_grounded(other, {"birth_date": "1979-10-16"}, rec)
+    # a date the record does not list cannot ground a discard
+    assert not _discard_is_grounded(dict(other, valor_registro="16 Oct 1961"), {"birth_date": "1979-10-16"},
+                                    dict(rec, remarks="DOB 16 Oct 1962; nota 16 Oct 1961"))
+
+
+def test_opinion_validator_catches_full_list_names_and_clearance():
+    facts = {"semaforo_general": "AMARILLO", "revision_humana": None,
+             "partes": [{"parte": "X", "rol": "otro", "semaforo": "AMARILLO", "notas": [],
+                         "hallazgos": [{"lista": "OFAC Specially Designated Nationals (EE. UU.)", "nombre_en_lista": "X",
+                                        "rfc_en_lista": "", "estatus": "", "nivel": "posible", "motivo": "m"}]}]}
+    base = "Semáforo: AMARILLO. Revisar antes de operar. X: posible en OFAC."
+    assert validate_opinion(base, facts) == []
+    assert validate_opinion(base + " También está en la lista del Consejo de Seguridad de las Naciones Unidas.", facts)
+    assert validate_opinion(base + " No existe ningún riesgo y puede operar con normalidad.", facts)
+    assert validate_opinion(base + " Aparece como EFOS del SAT.", facts)

@@ -90,3 +90,21 @@ def test_cfdi_with_entities_is_refused():
 
     with pytest.raises(ValueError):
         parse_cfdi(b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "b">]><Comprobante/>')
+
+
+def test_name_core_drops_notes_but_keeps_surname_given_order():
+    assert normalize.name_core("Vicente Carrillo Fuentes (proveedor nuevo)") == "VICENTE CARRILLO FUENTES"
+    assert normalize.name_core("Vicente Carrillo Fuentes, socio") == "VICENTE CARRILLO FUENTES"
+    assert normalize.name_core("Vicente Carrillo Fuentes - cliente desde 2019") == "VICENTE CARRILLO FUENTES"
+    assert normalize.name_core("Vicente Carrillo Fuentes proveedor nuevo") == "VICENTE CARRILLO FUENTES"
+    assert normalize.name_core("CARRILLO FUENTES, Vicente") == ""
+    assert normalize.name_core("Tromax SA de CV") == ""
+
+
+def test_notes_around_a_listed_name_do_not_hide_it(screener):
+    # found by the validation (validador-genai-mrm CP-05): two extra words used to give VERDE
+    for q in ("Jose de Jesus Amezcua Contreras (proveedor nuevo)", "Jose de Jesus Amezcua Contreras, socio"):
+        r = screener.screen(q)
+        assert r.light == "AMARILLO", q
+        assert r.findings[0].hit.via == "name_core"
+        assert "notas" in r.findings[0].reason

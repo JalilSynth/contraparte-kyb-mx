@@ -10,3 +10,4 @@ site/data/
 node_modules/
 langfuse/.data/
 *.sqlite
+*.egg-info/
