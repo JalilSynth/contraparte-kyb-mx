@@ -127,6 +127,7 @@ def main() -> None:
     (out / "normalize.json").write_text(json.dumps({
         "legal_forms": normalize._LEGAL_FORMS, "stopwords": sorted(normalize.STOPWORDS),
         "abbreviations": normalize._ABBREVIATIONS, "generic": sorted(GENERIC_TOKENS),
+        "role_words": sorted(normalize.ROLE_WORDS),
     }, ensure_ascii=False, indent=1))
 
     # golden answers for the JavaScript port

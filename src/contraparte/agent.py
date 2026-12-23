@@ -27,6 +27,7 @@ from langgraph.types import interrupt
 
 from .cfdi import parse_cfdi
 from .llm import LLM
+from .normalize import strip_accents
 from .screen import LIGHT_TEXT, MATCH_THRESHOLD, Screener
 from .sources import LISTS
 
@@ -238,14 +239,66 @@ def _norm(v: Any) -> str:
     return re.sub(r"[^A-Z0-9]", "", str(v or "").upper())
 
 
+_MONTHS = {m: i + 1 for i, m in enumerate(["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"])}
+_MESES = {m: i + 1 for i, m in enumerate(["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO",
+                                           "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"])}
+_D_ISO = re.compile(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b")
+_D_EN = re.compile(r"\b(\d{1,2})\s+([A-Z]{3})[A-Z]*\.?\s+(\d{4})\b")
+_D_ES = re.compile(r"\b(\d{1,2})\s+DE\s+([A-Z]+)\s+DE(?:L)?\s+(\d{4})\b")
+_D_NUM = re.compile(r"\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b")
+_YEAR = re.compile(r"^\s*(\d{4})\s*$")
+
+
+def parse_date(v: Any) -> tuple[int, int, int] | None:
+    """A date written as 1962-10-16, 16 Oct 1962, 16 de octubre de 1962 or 16/10/1962.
+    A bare year gives (year, 0, 0)."""
+    t = strip_accents(str(v or "")).upper()
+    if m := _D_ISO.search(t):
+        return int(m[1]), int(m[2]), int(m[3])
+    if (m := _D_EN.search(t)) and m[2] in _MONTHS:
+        return int(m[3]), _MONTHS[m[2]], int(m[1])
+    if (m := _D_ES.search(t)) and m[2] in _MESES:
+        return int(m[3]), _MESES[m[2]], int(m[1])
+    if m := _D_NUM.search(t):
+        return int(m[3]), int(m[2]), int(m[1])
+    if m := _YEAR.match(t):
+        return int(m[1]), 0, 0
+    return None
+
+
+def _dates_differ(a: tuple, b: tuple) -> bool:
+    if a[1] == 0 or b[1] == 0:  # a bare year only contradicts a different year
+        return a[0] != b[0]
+    return a != b
+
+
 def _discard_is_grounded(out: dict, known: dict, record: dict) -> bool:
-    """A discard must quote a value the user gave and a different value the record holds."""
+    """A discard must quote a value the user gave and a different value the record holds.
+
+    Dates are compared as dates: "1962-10-16" and "16 Oct 1962" are the same date, so
+    quoting them is not a contradiction, and a date discard needs the user's date and a
+    date of birth the record really lists."""
     vq, vr = _norm(out.get("valor_consulta")), _norm(out.get("valor_registro"))
     if not vq or not vr or vq == vr:
         return False
     in_query = any(vq in _norm(v) or _norm(v) in vq for v in known.values() if _norm(v))
     rec_text = _norm(" ".join(str(v) for v in record.values()))
-    return in_query and vr in rec_text
+    if not (in_query and vr in rec_text):
+        return False
+    dq, dr = parse_date(out.get("valor_consulta")), parse_date(out.get("valor_registro"))
+    campo = strip_accents(str(out.get("campo", ""))).lower()
+    if dq or dr or "fecha" in campo or "birth" in campo or "nacim" in campo:
+        if not (dq and dr) or not _dates_differ(dq, dr):
+            return False
+        user_dates = {d for d in (parse_date(v) for v in known.values()) if d}
+        rec_dates = {d for d in (parse_date(x) for x in re.findall(r"DOB [^;]+", str(record.get("remarks", "")))) if d}
+        return _date_in(dq, user_dates) and _date_in(dr, rec_dates)
+    return True
+
+
+def _date_in(d: tuple, dates: set) -> bool:
+    """d is one of the dates (a bare year matches any date in that year)."""
+    return any(d == x or (d[1] == 0 and d[0] == x[0]) for x in dates)
 
 
 def _facts(state: State) -> dict:
@@ -265,6 +318,18 @@ def _facts(state: State) -> dict:
             "revision_humana": state.get("review")}
 
 
+# How an opinion can name a list (accents removed, upper case), and the word that must then
+# appear among the lists of the facts.
+_LIST_MENTIONS = (
+    (r"\bOFAC\b|TESORO DE (LOS )?(EE\.? ?UU\.?|ESTADOS UNIDOS)|SPECIALLY DESIGNATED|\bSDN\b", "OFAC"),
+    (r"\bONU\b|NACIONES UNIDAS|CONSEJO DE SEGURIDAD", "ONU"),
+    (r"69-?B|\bEFOS?\b|OPERACIONES (PRESUNTAMENTE )?INEXISTENTES", "69-B"),
+)
+# Phrases that clear the counterparty; only acceptable with a VERDE light.
+_CLEARANCE = (r"SIN (NINGUN )?RIESGO|NO (EXISTE|HAY|REPRESENTA) (NINGUN )?RIESGO|PUEDE OPERAR|PUEDE CONTINUAR|"
+              r"PUEDEN CONTINUAR|PUEDE PROCEDER|APROBAD[OA] PARA OPERAR|LIBRE DE (RIESGO|ALERTAS)")
+
+
 def validate_opinion(text: str, facts: dict) -> list[str]:
     """Deterministic checks on the model's opinion. Returns the problems found."""
     problems = []
@@ -279,9 +344,12 @@ def validate_opinion(text: str, facts: dict) -> list[str]:
         if _norm(rfc) not in allowed:
             problems.append(f"RFC {rfc} no está en los hechos")
     named = " ".join(h["lista"] for p in facts["partes"] for h in p["hallazgos"]).upper()
-    for token, list_word in (("OFAC", "OFAC"), ("ONU", "ONU"), ("69-B", "69-B")):
-        if token in text.upper() and list_word not in named:
-            problems.append(f"menciona {token} sin hallazgo en esa lista")
+    plain = strip_accents(text).upper()
+    for pattern, list_word in _LIST_MENTIONS:
+        if re.search(pattern, plain) and list_word not in named:
+            problems.append(f"menciona {list_word} sin hallazgo en esa lista")
+    if facts["semaforo_general"] != "VERDE" and re.search(_CLEARANCE, plain):
+        problems.append("dice que no hay riesgo o que se puede operar con un semáforo que no es VERDE")
     if len(text.split()) > 200:
         problems.append("demasiado largo")
     return problems

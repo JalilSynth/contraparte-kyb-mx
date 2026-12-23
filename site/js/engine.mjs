@@ -6,6 +6,7 @@
 
 const JW_MIN = 0.9;
 const CANDIDATE_LIMIT = 300;
+const CORE_FACTOR = 0.98; // score of the name once the notes typed around it are removed
 const CHUNK_FALLBACK = 2000;
 
 // ---------------------------------------------------------------- normalization
@@ -15,6 +16,7 @@ export class Normalizer {
     this.stop = new Set(spec.stopwords);
     this.abbr = spec.abbreviations;
     this.generic = new Set(spec.generic);
+    this.roles = new Set(spec.role_words || []);
     const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     this.legal = new RegExp("(?:\\s|^)(?:" + spec.legal_forms.map(esc).join("|") + ")(?=\\s|$)", "g");
   }
@@ -50,6 +52,24 @@ export class Normalizer {
       out.push(tok);
     }
     return out;
+  }
+
+  _isNote(segment) {
+    const toks = this.basic(segment).split(" ").filter(Boolean);
+    return toks.length > 0 && toks.every((t) => this.roles.has(t) || this.stop.has(t) || /^\d+$/.test(t));
+  }
+
+  // The name without the notes typed around it ("JUAN PEREZ (PROVEEDOR NUEVO)",
+  // "JUAN PEREZ, SOCIO"), or "" when there are none. Mirrors normalize.name_core.
+  nameCore(name) {
+    if (!name || !this.roles.size) return "";
+    const t = name.replace(/[([{][^)\]}]*[)\]}]?/g, " ");
+    const parts = t.split(/\s+[-–—/|]\s+|[;,]/);
+    const keep = [parts[0], ...parts.slice(1).filter((p) => !this._isNote(p))];
+    const toks = this.basic(keep.join(" ")).split(" ").filter(Boolean);
+    while (toks.length && this.roles.has(toks[toks.length - 1])) toks.pop();
+    const core = toks.join(" ");
+    return core && core !== this.basic(name) ? core : "";
   }
 
   isGeneric(tok) {
@@ -313,8 +333,17 @@ export class Engine {
 
   async searchName(name, { top = 10, minScore = 0.5 } = {}) {
     await this.init();
-    const q = this.norm.tokens(name);
-    if (!q.length) return [];
+    const best = new Map();
+    await this._searchTokens(this.norm.tokens(name), 1, "name", minScore, best);
+    const core = this.norm.nameCore(name);
+    if (core) await this._searchTokens(this.norm.tokens(core), CORE_FACTOR, "name_core", minScore, best);
+    const hits = [...best.values()].sort((a, b) => b.score - a.score).slice(0, top);
+    for (const h of hits) h.entity = await this.entity(h.ent);
+    return hits;
+  }
+
+  async _searchTokens(q, factor, via, minScore, best) {
+    if (!q.length) return;
     const qp = q.map(phonetic);
     const shards = await this._shards(q);
     const df = {};
@@ -344,16 +373,13 @@ export class Engine {
       if (c >= need) counted.push([rec, c]);
     }
     counted.sort((a, b) => b[1] - a[1] || a[0].rid - b[0].rid);
-    const best = new Map();
     for (const [rec] of counted.slice(0, CANDIDATE_LIMIT)) {
-      const [s, info] = this._score(q, qp, qIdf, rec);
+      let [s, info] = this._score(q, qp, qIdf, rec);
+      s *= factor;
       if (s < minScore) continue;
       const h = best.get(rec.ent);
-      if (!h || s > h.score) best.set(rec.ent, { ent: rec.ent, matched_name: rec.name, score: s, info, is_alias: rec.alias, via: "name" });
+      if (!h || s > h.score) best.set(rec.ent, { ent: rec.ent, matched_name: rec.name, score: s, info, is_alias: rec.alias, via });
     }
-    const hits = [...best.values()].sort((a, b) => b.score - a.score).slice(0, top);
-    for (const h of hits) h.entity = await this.entity(h.ent);
-    return hits;
   }
 
   async searchRfc(rfc) {
@@ -473,7 +499,8 @@ export class Engine {
     if (!Engine._compatible(kind, e)) {
       return Engine._finding(h, "descartada", `Nombre parecido, pero el listado es de tipo '${e.kind}' y la consulta de tipo '${kind}'.`);
     }
-    const how = h.is_alias ? "alias" : "nombre";
+    let how = h.is_alias ? "alias" : "nombre";
+    if (h.via === "name_core") how += " (sin las notas escritas junto a él)";
     if (h.score >= match && !ambiguous) {
       if (e.rfc && !rfc) {
         return Engine._finding(h, "posible", `El ${how} coincide (${sc}). El listado trae RFC ${e.rfc}: confírmelo con su contraparte.`);

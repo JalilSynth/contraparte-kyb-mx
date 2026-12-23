@@ -111,6 +111,42 @@ def tokens(name: str) -> list[str]:
     return out
 
 
+# Words people type around a name in a supplier or customer form ("JUAN PEREZ (PROVEEDOR
+# NUEVO)", "JUAN PEREZ, SOCIO"). They are never matched on their own: they only mark a
+# trailing or bracketed segment as a note, not part of the name.
+ROLE_WORDS = frozenset(
+    "PROVEEDOR PROVEEDORA NUEVO NUEVA CLIENTE SOCIO SOCIA ACCIONISTA REPRESENTANTE LEGAL "
+    "APODERADO APODERADA ADMINISTRADOR ADMINISTRADORA UNICO UNICA DIRECTOR DIRECTORA GENERAL "
+    "GERENTE CONTACTO PERSONA FISICA MORAL RFC PENDIENTE ALTA BAJA DESDE CONTRATISTA EMPLEADO "
+    "EMPLEADA TITULAR BENEFICIARIO BENEFICIARIA CONTROLADOR FINAL PROPIETARIO PROPIETARIA DUENO "
+    "DUENA AVAL OBLIGADO SOLIDARIO FIADOR PROSPECTO REFERENCIA NOTA VER REVISAR".split()
+)
+_BRACKETS = re.compile(r"[\(\[\{][^\)\]\}]*[\)\]\}]?")
+_SEGMENT_SPLIT = re.compile(r"\s+[-–—/|]\s+|[;,]")
+
+
+def _is_note(segment: str) -> bool:
+    toks = basic(segment).split()
+    return bool(toks) and all(t in ROLE_WORDS or t in STOPWORDS or t.isdigit() for t in toks)
+
+
+def name_core(name: str) -> str:
+    """The name without the notes typed around it, or "" when there are none.
+
+    Removes bracketed text, trailing segments (after a comma, semicolon or dash) made only
+    of role words, and role words at the very end. "SURNAME, GIVEN" keeps both parts."""
+    if not name:
+        return ""
+    t = _BRACKETS.sub(" ", name)
+    parts = _SEGMENT_SPLIT.split(t)
+    keep = [parts[0]] + [p for p in parts[1:] if not _is_note(p)]
+    toks = basic(" ".join(keep)).split()
+    while toks and toks[-1] in ROLE_WORDS:
+        toks.pop()
+    core = " ".join(toks)
+    return core if core and core != basic(name) else ""
+
+
 def canonical(name: str) -> str:
     return " ".join(tokens(name))
 

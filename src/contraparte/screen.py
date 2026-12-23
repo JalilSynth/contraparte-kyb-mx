@@ -159,6 +159,8 @@ class Screener:
         if not _compatible(kind, e):
             return Finding(h, "descartada", f"Nombre parecido, pero el listado es de tipo '{e.kind}' y la consulta de tipo '{kind}'.")
         how = "alias" if h.is_alias else "nombre"
+        if h.via == "name_core":
+            how += " (sin las notas escritas junto a él)"
         if h.score >= MATCH_THRESHOLD and not ambiguous:
             if e.rfc and not rfc:
                 return Finding(h, "posible", f"El {how} coincide ({h.score:.2f}). El listado trae RFC {e.rfc}: confírmelo con su contraparte.")

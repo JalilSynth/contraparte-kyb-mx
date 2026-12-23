@@ -25,10 +25,11 @@ from pathlib import Path
 from rapidfuzz import process
 from rapidfuzz.distance import JaroWinkler
 
-from .normalize import is_generic, phonetic, tokens
+from .normalize import is_generic, name_core, phonetic, tokens
 from .sources import Entity
 
 JW_MIN = 0.90  # token pairs below this similarity do not pair up
+CORE_FACTOR = 0.98  # score of the name once the notes typed around it are removed
 MAX_POSTING = 60_000  # a token in more records than this is not used for blocking
 
 
@@ -47,7 +48,7 @@ class Hit:
     matched_name: str
     score: float
     info: float  # sum of IDF of the query tokens that matched: how identifying the match is
-    via: str  # "rfc", "curp" or "name"
+    via: str  # "rfc", "curp", "name" or "name_core" (after removing notes around the name)
     is_alias: bool = False
 
     def to_dict(self) -> dict:
@@ -181,20 +182,27 @@ class Index:
         return 2 * sim_sum / (q_w + c_w), matched_w
 
     def search_name(self, name: str, top: int = 10, min_score: float = 0.5) -> list[Hit]:
-        q = tuple(tokens(name))
-        if not q:
-            return []
-        qp = tuple(phonetic(t) for t in q)
         best_per_entity: dict[int, Hit] = {}
+        self._search(tuple(tokens(name)), 1.0, "name", min_score, best_per_entity)
+        core = name_core(name)
+        if core:  # notes typed around the name would dilute its score
+            self._search(tuple(tokens(core)), CORE_FACTOR, "name_core", min_score, best_per_entity)
+        return sorted(best_per_entity.values(), key=lambda h: -h.score)[:top]
+
+    def _search(self, q: tuple[str, ...], factor: float, via: str, min_score: float,
+                best_per_entity: dict[int, Hit]) -> None:
+        if not q:
+            return
+        qp = tuple(phonetic(t) for t in q)
         for rid in self.candidates(q):
             r = self.records[rid]
             s, info = self.score(q, qp, r)
+            s *= factor
             if s < min_score:
                 continue
             h = best_per_entity.get(r.entity)
             if h is None or s > h.score:
-                best_per_entity[r.entity] = Hit(self.entities[r.entity], r.name, s, info, "name", r.is_alias)
-        return sorted(best_per_entity.values(), key=lambda h: -h.score)[:top]
+                best_per_entity[r.entity] = Hit(self.entities[r.entity], r.name, s, info, via, r.is_alias)
 
     def search_rfc(self, rfc: str) -> list[Hit]:
         rfc = (rfc or "").strip().upper()

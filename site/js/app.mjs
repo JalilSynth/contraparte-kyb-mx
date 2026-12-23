@@ -195,7 +195,7 @@ export class Page {
         el("div", { class: "f-head" },
           el("span", { class: `badge sev-${f.severity.toLowerCase()}`, text: LIST_SHORT[f.list_id] || f.list_id }),
           el("span", { class: "level", text: f.level }),
-          el("span", { class: "score", text: f.via === "name" ? `similitud ${f.score.toFixed(2)}` : `por ${f.via.toUpperCase()}` })),
+          el("span", { class: "score", text: f.via.startsWith("name") ? `similitud ${f.score.toFixed(2)}` : `por ${f.via.toUpperCase()}` })),
         el("div", { class: "f-name", text: f.matched_name }),
         meta ? el("div", { class: "f-meta", text: meta }) : null,
         el("p", { class: "f-reason", text: f.reason }),

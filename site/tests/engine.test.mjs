@@ -55,3 +55,23 @@ test("normalizer matches Python canonical forms", { skip: !hasData }, async () =
   assert.equal(n.tokens("ASESORES EN AVALÚOS Y ACTIVOS, S.A. DE C.V.").join(" "), "ASESORES AVALUOS ACTIVOS");
   assert.equal(n.tokens("Noida Mart S.A.S. de C.V.").join(" "), "NOIDA MART");
 });
+
+test("nameCore drops the notes typed around a name, like Python", { skip: !hasData && "no data/" }, async () => {
+  const norm = new Normalizer(await load("normalize.json"));
+  assert.equal(norm.nameCore("Vicente Carrillo Fuentes (proveedor nuevo)"), "VICENTE CARRILLO FUENTES");
+  assert.equal(norm.nameCore("Vicente Carrillo Fuentes, socio"), "VICENTE CARRILLO FUENTES");
+  assert.equal(norm.nameCore("Vicente Carrillo Fuentes - cliente desde 2019"), "VICENTE CARRILLO FUENTES");
+  assert.equal(norm.nameCore("Vicente Carrillo Fuentes proveedor nuevo"), "VICENTE CARRILLO FUENTES");
+  assert.equal(norm.nameCore("CARRILLO FUENTES, Vicente"), "");
+  assert.equal(norm.nameCore("Tromax SA de CV"), "");
+});
+
+test("a listed name with a note after it is still found", { skip: !hasData && "no data/" }, async () => {
+  const engine = await new Engine(load).init();
+  const plain = await engine.searchName("Vicente Carrillo Fuentes", { top: 1 });
+  const noted = await engine.searchName("Vicente Carrillo Fuentes (proveedor nuevo)", { top: 1 });
+  assert.ok(plain[0] && noted[0]);
+  assert.equal(noted[0].entity.id, plain[0].entity.id);
+  assert.equal(noted[0].via, "name_core");
+  assert.ok(noted[0].score >= 0.92);
+});

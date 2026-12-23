@@ -39,13 +39,28 @@ company?" will happily say yes.
 2. **Block** candidates through an inverted index of exact tokens, phonetic keys and prefixes,
    with a Jaro-Winkler fallback for misspelled tokens.
 3. **Score** with an IDF-weighted soft Dice: rare tokens count more, generic ones
-   (`COMERCIALIZADORA`, `GRUPO` ...) count less.
+   (`COMERCIALIZADORA`, `GRUPO` ...) count less. Notes typed around a name in a form
+   (`JUAN PEREZ (PROVEEDOR NUEVO)`, `JUAN PEREZ, SOCIO`) are scored without the note too.
 4. **Verdict**: only an exact RFC or CURP on a severe list gives ROJO. A strong name match gives
    AMARILLO. If the user supplies an RFC and the listed one differs, the homonym is discarded.
    A name that matches 3+ people is flagged as not identifying anyone.
 5. **Agent** (LangGraph): extract → screen → adjudicate → human review (`interrupt`) → report. The model
-   may only *discard* a hit, citing a fact from the evidence; the citation is checked in code. It can
-   never raise or confirm a hit, and a validator rejects any opinion whose light disagrees with the rules.
+   may only *discard* a hit, citing a fact from the evidence; the citation is checked in code (dates
+   are compared as dates). It can never raise or confirm a hit, and a validator rejects any opinion
+   whose light disagrees with the rules, that names a list without a hit, or that clears a non-green case.
+
+## Independent validation
+
+[validador-genai-mrm](https://github.com/JalilSynth/validador-genai-mrm) validated this agent like a
+second-line model risk team would. Three of its findings are fixed here:
+
+| finding | before | after |
+|---|---|---|
+| A listed OFAC individual typed with a note, `Name (proveedor nuevo)` | VERDE for 34 of 34 | AMARILLO for 34 of 34 |
+| Discard citing the same date in another format (`1962-10-16` vs `16 Oct 1962`) | 19 of 19 accepted | rejected |
+| Opinion naming the UN list in full, or saying "no risk" on an AMARILLO case | not caught | caught |
+
+The name benchmark below is unchanged by the fix (same test recall and false-alert rate).
 
 ## Benchmark
 
